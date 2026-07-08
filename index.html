@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DRIFT ZONE — Bac à sable de conduite</title>
+<style>
+  :root{
+    --accent:#ffcc00;
+    --accent2:#00e5ff;
+    --bg-panel: rgba(10,12,16,0.78);
+    --border: rgba(255,255,255,0.08);
+    --text-dim: #9aa3ad;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background:#05070a;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color:#eef1f4;
+  }
+  #app{ position:relative; width:100vw; height:100vh; }
+  canvas{ display:block; width:100%; height:100%; }
+
+  #loading{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; gap:14px; background:#05070a; z-index:50;
+    transition:opacity .4s ease;
+  }
+  #loading .spinner{
+    width:42px;height:42px;border-radius:50%;
+    border:3px solid rgba(255,204,0,0.15); border-top-color:var(--accent);
+    animation:spin 0.9s linear infinite;
+  }
+  #loading .title{ font-weight:700; letter-spacing:2px; color:var(--accent); font-size:14px; }
+  #loading .sub{ color:var(--text-dim); font-size:12px; }
+  @keyframes spin{ to{ transform:rotate(360deg);} }
+
+  .hud-corner{
+    position:absolute; z-index:10; pointer-events:none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #speedo{
+    top:auto; bottom:22px; right:24px; text-align:right;
+  }
+  #speedo .val{ font-size:46px; font-weight:800; color:#fff; line-height:1; letter-spacing:-1px; }
+  #speedo .unit{ font-size:12px; color:var(--text-dim); letter-spacing:2px; }
+  #speedo .bar{
+    width:160px; height:5px; background:rgba(255,255,255,0.12); border-radius:3px; margin-top:8px; overflow:hidden;
+  }
+  #speedo .bar-fill{ height:100%; width:0%; background:linear-gradient(90deg,var(--accent2),var(--accent)); transition:width .08s linear; }
+
+  #mode-badge{
+    top:22px; left:24px; padding:8px 14px; background:var(--bg-panel);
+    border:1px solid var(--border); border-radius:8px; font-size:12px;
+    letter-spacing:1.5px; font-weight:700; color:var(--accent);
+    backdrop-filter: blur(6px);
+  }
+  #mode-badge span{ color:var(--text-dim); font-weight:500; margin-left:6px; }
+
+  #boost-flash{
+    position:absolute; inset:0; z-index:5; pointer-events:none;
+    background:radial-gradient(circle, rgba(0,229,255,0) 0%, rgba(0,229,255,0) 100%);
+    opacity:0;
+  }
+
+  /* Toolbar */
+  #toolbar{
+    position:absolute; top:22px; left:50%; transform:translateX(-50%); z-index:20;
+    display:flex; gap:6px; background:var(--bg-panel); border:1px solid var(--border);
+    padding:6px; border-radius:12px; backdrop-filter: blur(8px);
+  }
+  .tool-btn{
+    appearance:none; border:none; background:transparent; color:var(--text-dim);
+    padding:9px 14px; border-radius:8px; font-size:12px; font-weight:700; letter-spacing:0.5px;
+    cursor:pointer; display:flex; align-items:center; gap:7px; transition:all .15s ease;
+    white-space:nowrap;
+  }
+  .tool-btn:hover{ color:#fff; background:rgba(255,255,255,0.06); }
+  .tool-btn.active{ color:#05070a; background:var(--accent); }
+  .tool-btn .dot{ width:8px;height:8px;border-radius:50%; background:currentColor; opacity:.6; }
+
+  /* Right panel: cars + help */
+  #right-panel{
+    position:absolute; top:22px; right:24px; z-index:20;
+    display:flex; flex-direction:column; gap:10px; align-items:flex-end;
+  }
+  #car-picker{
+    background:var(--bg-panel); border:1px solid var(--border); border-radius:12px;
+    padding:10px; display:flex; gap:8px; backdrop-filter: blur(8px);
+  }
+  .car-btn{
+    width:64px; border:1px solid transparent; background:rgba(255,255,255,0.04);
+    border-radius:8px; padding:8px 6px 6px; cursor:pointer; color:var(--text-dim);
+    display:flex; flex-direction:column; align-items:center; gap:6px; transition:all .15s ease;
+  }
+  .car-btn svg{ width:34px; height:20px; }
+  .car-btn span{ font-size:9px; letter-spacing:.5px; font-weight:700; text-align:center; line-height:1.2;}
+  .car-btn:hover{ background:rgba(255,255,255,0.09); color:#fff; }
+  .car-btn.active{ border-color:var(--accent); color:var(--accent); background:rgba(255,204,0,0.08); }
+
+  #help-toggle{
+    background:var(--bg-panel); border:1px solid var(--border); color:var(--text-dim);
+    width:34px;height:34px;border-radius:50%; cursor:pointer; font-weight:800; font-size:14px;
+    backdrop-filter: blur(8px);
+  }
+  #help-toggle:hover{ color:#fff; }
+
+  #help-panel{
+    position:absolute; top:78px; right:24px; z-index:19;
+    background:var(--bg-panel); border:1px solid var(--border); border-radius:12px;
+    padding:16px 18px; width:240px; backdrop-filter: blur(8px);
+    font-size:12.5px; line-height:1.9; color:#dfe4e8;
+    display:none;
+  }
+  #help-panel.show{ display:block; }
+  #help-panel h3{ margin:0 0 8px; font-size:11px; letter-spacing:1.5px; color:var(--accent); }
+  #help-panel .row{ display:flex; justify-content:space-between; gap:10px; }
+  #help-panel kbd{
+    background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.15);
+    border-radius:4px; padding:1px 7px; font-family:inherit; font-weight:700; font-size:11px;
+  }
+  #help-panel .sep{ height:1px; background:var(--border); margin:8px 0; }
+
+  #bottom-hint{
+    position:absolute; bottom:22px; left:24px; z-index:10;
+    background:var(--bg-panel); border:1px solid var(--border); border-radius:10px;
+    padding:10px 14px; font-size:12px; color:var(--text-dim); max-width:320px;
+    backdrop-filter: blur(8px);
+  }
+  #bottom-hint b{ color:var(--accent2); }
+
+  #edit-hint{
+    position:absolute; bottom:80px; left:50%; transform:translateX(-50%); z-index:20;
+    background:rgba(0,229,255,0.12); border:1px solid rgba(0,229,255,0.35); color:#c9f7ff;
+    padding:8px 16px; border-radius:20px; font-size:12px; font-weight:600;
+    display:none; letter-spacing:.3px;
+  }
+  #edit-hint.show{ display:block; }
+
+  #toast{
+    position:absolute; top:78px; left:50%; transform:translateX(-50%) translateY(-8px); z-index:30;
+    background:rgba(255,204,0,0.14); border:1px solid rgba(255,204,0,0.4); color:#fff2c9;
+    padding:8px 18px; border-radius:20px; font-size:12.5px; font-weight:700; letter-spacing:.4px;
+    opacity:0; pointer-events:none; transition: opacity .25s ease, transform .25s ease;
+  }
+  #toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  ::selection{ background:var(--accent); color:#000; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div class="title">DRIFT ZONE</div>
+    <div class="sub" id="loading-sub">Chargement des modèles de véhicule…</div>
+  </div>
+
+  <div id="boost-flash"></div>
+
+  <div id="mode-badge" class="hud-corner"><span id="mode-label">CONDUITE</span> <span id="mode-sub"></span></div>
+
+  <div id="toolbar">
+    <button class="tool-btn active" data-mode="drive"><span class="dot"></span>Conduire</button>
+    <button class="tool-btn" data-mode="ramp"><span class="dot"></span>Tremplin</button>
+    <button class="tool-btn" data-mode="boost"><span class="dot"></span>Boost</button>
+    <button class="tool-btn" data-mode="delete"><span class="dot"></span>Supprimer</button>
+    <button class="tool-btn" id="clear-btn"><span class="dot"></span>Tout effacer</button>
+  </div>
+
+  <div id="right-panel">
+    <div style="display:flex; gap:8px;">
+      <div id="car-picker">
+        <button class="car-btn active" data-car="0">
+          <svg viewBox="0 0 100 60"><path d="M10 40 Q15 20 35 18 L65 18 Q85 20 90 40 L90 46 L10 46 Z" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="28" cy="46" r="7" fill="currentColor"/><circle cx="72" cy="46" r="7" fill="currentColor"/></svg>
+          <span>FAST 71</span>
+        </button>
+        <button class="car-btn" data-car="1">
+          <svg viewBox="0 0 100 60"><path d="M10 40 Q15 20 35 18 L65 18 Q85 20 90 40 L90 46 L10 46 Z" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="28" cy="46" r="7" fill="currentColor"/><circle cx="72" cy="46" r="7" fill="currentColor"/></svg>
+          <span>FAST 74</span>
+        </button>
+        <button class="car-btn" data-car="2">
+          <svg viewBox="0 0 100 60"><path d="M10 40 Q15 20 35 18 L65 18 Q85 20 90 40 L90 46 L10 46 Z" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="28" cy="46" r="7" fill="currentColor"/><circle cx="72" cy="46" r="7" fill="currentColor"/></svg>
+          <span>POLICE</span>
+        </button>
+      </div>
+      <button id="help-toggle">?</button>
+    </div>
+    <div id="help-panel">
+      <h3>CONTRÔLES</h3>
+      <div class="row"><span>Accélérer</span><kbd>Z</kbd></div>
+      <div class="row"><span>Freiner / Reculer</span><kbd>S</kbd></div>
+      <div class="row"><span>Tourner</span><kbd>Q</kbd><kbd>D</kbd></div>
+      <div class="row"><span>Boost (fort)</span><kbd>Shift</kbd></div>
+      <div class="row"><span>Drift</span><kbd>Espace</kbd></div>
+      <div class="row"><span>Réinitialiser (debug)</span><kbd>R</kbd></div>
+      <div class="sep"></div>
+      <h3>ÉDITEUR</h3>
+      <div class="row"><span>Placer objet</span><span>Clic gauche</span></div>
+      <div class="row"><span>Orienter avant pose</span><span>Molette</span></div>
+    </div>
+  </div>
+
+  <div id="speedo" class="hud-corner">
+    <div class="val"><span id="speed-val">0</span></div>
+    <div class="unit">KM/H</div>
+    <div class="bar"><div class="bar-fill" id="speed-bar"></div></div>
+  </div>
+
+  <div id="edit-hint">Clique sur le sol pour poser l'objet — molette pour orienter</div>
+
+  <div id="toast"></div>
+
+  <div id="bottom-hint">
+    <b>ZQSD</b> conduire · <b>Shift</b> boost · <b>Espace</b> drift · <b>R</b> réinitialiser la voiture si elle bug
+  </div>
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
